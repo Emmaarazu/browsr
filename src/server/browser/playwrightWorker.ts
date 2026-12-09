@@ -1,6 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
-import { assertSafePublicUrl, isBlockedIpAddress } from '@/server/security/urlGuard';
-import net from 'node:net';
+import { assertSafePublicUrl } from '@/server/security/urlGuard';
 
 export interface CapturedTabState {
   tabReference: string;
@@ -15,43 +14,6 @@ export interface BrowserOperationResult {
   screenshotBuffer: Buffer;
   tabs: CapturedTabState[];
   summary: string;
-}
-
-const BLOCKED_HOSTNAMES = new Set([
-  'localhost',
-  'localhost.localdomain',
-  'ip6-localhost',
-  'ip6-loopback',
-  'metadata.google.internal',
-  'metadata.goog',
-  '169.254.169.254',
-]);
-
-function isSyncBlockedUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'about:' || parsed.protocol === 'data:' || parsed.protocol === 'blob:') {
-      return false;
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return true;
-    }
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (
-      BLOCKED_HOSTNAMES.has(host) ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      host.endsWith('.localhost')
-    ) {
-      return true;
-    }
-    if (net.isIP(host) !== 0 && isBlockedIpAddress(host)) {
-      return true;
-    }
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 async function collectTabsState(context: BrowserContext, activePage: Page): Promise<CapturedTabState[]> {
@@ -76,10 +38,9 @@ async function collectTabsState(context: BrowserContext, activePage: Page): Prom
 }
 
 async function resolveActivePage(context: BrowserContext, tabReference?: string): Promise<Page> {
-  let pages = context.pages();
+  const pages = context.pages();
   if (pages.length === 0) {
-    const created = await context.newPage();
-    return created;
+    return await context.newPage();
   }
   if (tabReference !== undefined) {
     const idx = Number(tabReference);
@@ -88,6 +49,19 @@ async function resolveActivePage(context: BrowserContext, tabReference?: string)
     }
   }
   return pages[0];
+}
+
+async function verifyLandedUrlOrReset(page: Page): Promise<string> {
+  const landedUrl = page.url();
+  if (landedUrl && landedUrl !== 'about:blank') {
+    try {
+      await assertSafePublicUrl(landedUrl);
+    } catch (err) {
+      await page.goto('about:blank').catch(() => {});
+      throw err;
+    }
+  }
+  return landedUrl || 'about:blank';
 }
 
 export async function runPlaywrightSessionOperation(params: {
@@ -111,22 +85,11 @@ export async function runPlaywrightSessionOperation(params: {
   let browser: Browser | null = null;
   try {
     browser = await chromium.connectOverCDP(params.connectUrl, {
-      timeout: 20000,
+      timeout: 15000,
     });
 
     const contexts = browser.contexts();
     const context = contexts[0] ?? (await browser.newContext());
-
-    // Enforce synchronous SSRF guard on requests initiated inside the page
-    await context.route('**/*', async (route) => {
-      const reqUrl = route.request().url();
-      if (isSyncBlockedUrl(reqUrl)) {
-        await route.abort('blockedbyclient');
-        return;
-      }
-      await route.continue();
-    });
-
     let page = await resolveActivePage(
       context,
       'tabReference' in params.operation ? params.operation.tabReference : undefined,
@@ -144,35 +107,31 @@ export async function runPlaywrightSessionOperation(params: {
         const safeTarget = await assertSafePublicUrl(params.operation.url);
         await page.goto(safeTarget.toString(), {
           waitUntil: 'domcontentloaded',
-          timeout: 25000,
+          timeout: 15000,
         });
-        await page.waitForTimeout(400);
-        const landedUrl = page.url();
-        if (landedUrl && landedUrl !== 'about:blank') {
-          await assertSafePublicUrl(landedUrl);
-        }
+        const landedUrl = await verifyLandedUrlOrReset(page);
         summary = `Navigated to ${landedUrl}`;
         break;
       }
 
       case 'back': {
-        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
-        await page.waitForTimeout(300);
-        summary = `Navigated back to ${page.url()}`;
+        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 12000 }).catch(() => null);
+        const landedUrl = await verifyLandedUrlOrReset(page);
+        summary = `Navigated back to ${landedUrl}`;
         break;
       }
 
       case 'forward': {
-        await page.goForward({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
-        await page.waitForTimeout(300);
-        summary = `Navigated forward to ${page.url()}`;
+        await page.goForward({ waitUntil: 'domcontentloaded', timeout: 12000 }).catch(() => null);
+        const landedUrl = await verifyLandedUrlOrReset(page);
+        summary = `Navigated forward to ${landedUrl}`;
         break;
       }
 
       case 'refresh': {
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
-        await page.waitForTimeout(300);
-        summary = `Refreshed ${page.url()}`;
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+        const landedUrl = await verifyLandedUrlOrReset(page);
+        summary = `Refreshed ${landedUrl}`;
         break;
       }
 
@@ -182,9 +141,9 @@ export async function runPlaywrightSessionOperation(params: {
           const safeTarget = await assertSafePublicUrl(params.operation.url);
           await newPage.goto(safeTarget.toString(), {
             waitUntil: 'domcontentloaded',
-            timeout: 25000,
+            timeout: 15000,
           });
-          await newPage.waitForTimeout(300);
+          await verifyLandedUrlOrReset(newPage);
         }
         page = newPage;
         summary = `Opened new tab (${page.url() || 'about:blank'})`;
@@ -226,7 +185,7 @@ export async function runPlaywrightSessionOperation(params: {
     const screenshotBuffer = await page.screenshot({
       type: 'png',
       fullPage: false,
-      timeout: 15000,
+      timeout: 10000,
     });
     const tabs = await collectTabsState(context, page);
 

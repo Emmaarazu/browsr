@@ -72,26 +72,40 @@ export class BrowserbaseProvider implements BrowserProviderAdapter {
       };
     }
 
-    const body: Record<string, unknown> = {
-      projectId: this.projectId,
-      keepAlive: true,
-    };
-    if (options?.timeoutSeconds) {
-      body.timeout = options.timeoutSeconds;
-    }
-    if (Object.keys(browserSettings).length > 0) {
-      body.browserSettings = browserSettings;
-    }
+    const sendCreate = async (includeKeepAlive: boolean) => {
+      const body: Record<string, unknown> = {
+        projectId: this.projectId,
+      };
+      if (includeKeepAlive) {
+        body.keepAlive = true;
+      }
+      if (options?.timeoutSeconds) {
+        body.timeout = options.timeoutSeconds;
+      }
+      if (Object.keys(browserSettings).length > 0) {
+        body.browserSettings = browserSettings;
+      }
 
-    const res = await fetch(`${this.baseUrl}/v1/sessions`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(20000),
-      headers: {
-        'Content-Type': 'application/json',
-        'x-bb-api-key': this.apiKey,
-      },
-      body: JSON.stringify(body),
-    });
+      return fetch(`${this.baseUrl}/v1/sessions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(20000),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-bb-api-key': this.apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+    };
+
+    let res = await sendCreate(true);
+    if ((res.status === 402 || res.status === 403) && res.statusText !== 'Unauthorized') {
+      const firstErr = await res.text().catch(() => '');
+      if (firstErr.toLowerCase().includes('keepalive') || firstErr.toLowerCase().includes('plan')) {
+        res = await sendCreate(false);
+      } else {
+        throw new Error(`Browserbase createSession failed (${res.status}): ${firstErr.slice(0, 180)}`);
+      }
+    }
 
     if (!res.ok) {
       const text = await res.text().catch(() => '');

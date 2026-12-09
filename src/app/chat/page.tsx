@@ -21,6 +21,28 @@ const EXECUTION_MODES: { id: ExecutionMode; label: string }[] = [
   { id: 'autonomous', label: 'Autonomous' },
 ];
 
+async function parseApiJson(res: Response): Promise<{ ok: boolean; data: Record<string, unknown>; errorText: string | null }> {
+  const rawText = await res.text();
+  try {
+    const parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+    if (!res.ok) {
+      const msg =
+        typeof parsed.error === 'string'
+          ? parsed.error
+          : `Request failed with HTTP ${res.status}`;
+      return { ok: false, data: parsed, errorText: msg };
+    }
+    return { ok: true, data: parsed, errorText: null };
+  } catch {
+    const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+    return {
+      ok: false,
+      data: {},
+      errorText: `Server error (HTTP ${res.status})${snippet ? `: ${snippet}` : ''}`,
+    };
+  }
+}
+
 function ChatWorkspaceContent() {
   const { user, accessToken, loading: authLoading, providers } = useAuth();
   const searchParams = useSearchParams();
@@ -55,12 +77,12 @@ function ChatWorkspaceContent() {
       const res = await fetch('/api/browser/session/status', {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      if (!res.ok) return;
-      const data = await res.json();
-      setSession(data.session ?? null);
-      setTabs(data.tabs ?? []);
-      setScreenshots(data.screenshots ?? []);
-      setActions(data.actions ?? []);
+      const { ok, data } = await parseApiJson(res);
+      if (!ok) return;
+      setSession((data.session as BrowserSessionRecord) ?? null);
+      setTabs((data.tabs as BrowserTabRecord[]) ?? []);
+      setScreenshots((data.screenshots as BrowserScreenshotRecord[]) ?? []);
+      setActions((data.actions as BrowserActionRecord[]) ?? []);
     } catch {
       // Non-fatal hydration miss
     }
@@ -72,22 +94,21 @@ function ChatWorkspaceContent() {
     }
   }, [authLoading, accessToken, hydrateSession]);
 
-  const applyOperationPayload = (data: {
-    session?: BrowserSessionRecord;
-    tabs?: BrowserTabRecord[];
-    screenshot?: BrowserScreenshotRecord;
-    screenshots?: BrowserScreenshotRecord[];
-    action?: BrowserActionRecord | null;
-  }) => {
-    if (data.session) setSession(data.session);
-    if (data.tabs) setTabs(data.tabs);
-    if (data.screenshots) {
-      setScreenshots(data.screenshots);
+  const applyOperationPayload = (data: Record<string, unknown>) => {
+    if (data.session) setSession(data.session as BrowserSessionRecord);
+    if (Array.isArray(data.tabs)) setTabs(data.tabs as BrowserTabRecord[]);
+    if (Array.isArray(data.screenshots)) {
+      setScreenshots(data.screenshots as BrowserScreenshotRecord[]);
     } else if (data.screenshot) {
-      setScreenshots((prev) => [data.screenshot!, ...prev].slice(0, 12));
+      const shot = data.screenshot as BrowserScreenshotRecord;
+      setScreenshots((prev) => [shot, ...prev].slice(0, 12));
     }
     if (data.action) {
-      setActions((prev) => [data.action!, ...prev].slice(0, 20));
+      const act = data.action as BrowserActionRecord;
+      setActions((prev) => [act, ...prev].slice(0, 20));
+    }
+    if (Array.isArray(data.actions)) {
+      setActions(data.actions as BrowserActionRecord[]);
     }
   };
 
@@ -97,29 +118,72 @@ function ChatWorkspaceContent() {
       return;
     }
 
+    const targetUrl = initialUrl || handoffUrl || undefined;
     setBrowserError(null);
     setBrowserBusy(true);
-    setBusyLabel(initialUrl ? `Launching Chromium & opening ${initialUrl}...` : 'Launching remote Chromium...');
+    setBusyLabel('Provisioning remote Chromium session...');
 
     try {
-      const res = await fetch('/api/browser/session/create', {
+      const createRes = await fetch('/api/browser/session/create', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({
-          initialUrl: initialUrl || handoffUrl || undefined,
-        }),
+        body: JSON.stringify({}),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setBrowserError(data.error || 'Failed to start browser session.');
+      const created = await parseApiJson(createRes);
+      if (!created.ok) {
+        setBrowserError(created.errorText || 'Failed to create remote browser session.');
         return;
       }
-      applyOperationPayload(data);
-    } catch {
-      setBrowserError('Network error starting remote browser session.');
+
+      applyOperationPayload(created.data);
+      const createdSession = created.data.session as BrowserSessionRecord | undefined;
+      if (!createdSession) return;
+
+      if (targetUrl) {
+        setBusyLabel(`Navigating to ${targetUrl}...`);
+        const navRes = await fetch('/api/browser/navigate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            sessionId: createdSession.id,
+            url: targetUrl,
+          }),
+        });
+        const navParsed = await parseApiJson(navRes);
+        if (!navParsed.ok) {
+          setBrowserError(navParsed.errorText || 'Session created, but initial navigation failed.');
+          return;
+        }
+        applyOperationPayload(navParsed.data);
+      } else {
+        setBusyLabel('Capturing initial browser view...');
+        const shotRes = await fetch(
+          `/api/browser/screenshot?sessionId=${encodeURIComponent(createdSession.id)}&refresh=1`,
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          },
+        );
+        const shotParsed = await parseApiJson(shotRes);
+        if (!shotParsed.ok) {
+          setBrowserError(
+            shotParsed.errorText || 'Session created, but initial screenshot capture failed.',
+          );
+          return;
+        }
+        applyOperationPayload(shotParsed.data);
+      }
+    } catch (err) {
+      setBrowserError(
+        err instanceof Error
+          ? `Connection error: ${err.message}`
+          : 'Connection error starting remote browser session.',
+      );
     } finally {
       setBrowserBusy(false);
       setBusyLabel(null);
@@ -141,15 +205,19 @@ function ChatWorkspaceContent() {
         },
         body: JSON.stringify({ sessionId: session.id }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setBrowserError(data.error || 'Failed to close browser session.');
+      const parsed = await parseApiJson(res);
+      if (!parsed.ok) {
+        setBrowserError(parsed.errorText || 'Failed to close browser session.');
         return;
       }
       setSession((prev) => (prev ? { ...prev, status: 'closed' } : null));
       void hydrateSession();
-    } catch {
-      setBrowserError('Network error closing browser session.');
+    } catch (err) {
+      setBrowserError(
+        err instanceof Error
+          ? `Connection error: ${err.message}`
+          : 'Connection error closing browser session.',
+      );
     } finally {
       setBrowserBusy(false);
       setBusyLabel(null);
@@ -176,17 +244,24 @@ function ChatWorkspaceContent() {
           tabReference: activeTab?.tab_reference,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setBrowserError(data.error || 'Navigation failed.');
-        if (data.code === 'SESSION_EXPIRED' || data.code === 'SESSION_DISCONNECTED') {
+      const parsed = await parseApiJson(res);
+      if (!parsed.ok) {
+        setBrowserError(parsed.errorText || 'Navigation failed.');
+        if (
+          parsed.data.code === 'SESSION_EXPIRED' ||
+          parsed.data.code === 'SESSION_DISCONNECTED'
+        ) {
           void hydrateSession();
         }
         return;
       }
-      applyOperationPayload(data);
-    } catch {
-      setBrowserError('Network error during navigation.');
+      applyOperationPayload(parsed.data);
+    } catch (err) {
+      setBrowserError(
+        err instanceof Error
+          ? `Connection error: ${err.message}`
+          : 'Connection error during navigation.',
+      );
     } finally {
       setBrowserBusy(false);
       setBusyLabel(null);
@@ -216,17 +291,24 @@ function ChatWorkspaceContent() {
           tabReference: tabReference ?? activeTab?.tab_reference,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setBrowserError(data.error || 'Browser action failed.');
-        if (data.code === 'SESSION_EXPIRED' || data.code === 'SESSION_DISCONNECTED') {
+      const parsed = await parseApiJson(res);
+      if (!parsed.ok) {
+        setBrowserError(parsed.errorText || 'Browser action failed.');
+        if (
+          parsed.data.code === 'SESSION_EXPIRED' ||
+          parsed.data.code === 'SESSION_DISCONNECTED'
+        ) {
           void hydrateSession();
         }
         return;
       }
-      applyOperationPayload(data);
-    } catch {
-      setBrowserError('Network error executing browser action.');
+      applyOperationPayload(parsed.data);
+    } catch (err) {
+      setBrowserError(
+        err instanceof Error
+          ? `Connection error: ${err.message}`
+          : 'Connection error executing browser action.',
+      );
     } finally {
       setBrowserBusy(false);
       setBusyLabel(null);
@@ -252,17 +334,24 @@ function ChatWorkspaceContent() {
       const res = await fetch(`/api/browser/screenshot?${qs.toString()}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setBrowserError(data.error || 'Failed to capture screenshot.');
-        if (data.code === 'SESSION_EXPIRED' || data.code === 'SESSION_DISCONNECTED') {
+      const parsed = await parseApiJson(res);
+      if (!parsed.ok) {
+        setBrowserError(parsed.errorText || 'Failed to capture screenshot.');
+        if (
+          parsed.data.code === 'SESSION_EXPIRED' ||
+          parsed.data.code === 'SESSION_DISCONNECTED'
+        ) {
           void hydrateSession();
         }
         return;
       }
-      applyOperationPayload(data);
-    } catch {
-      setBrowserError('Network error capturing screenshot.');
+      applyOperationPayload(parsed.data);
+    } catch (err) {
+      setBrowserError(
+        err instanceof Error
+          ? `Connection error: ${err.message}`
+          : 'Connection error capturing screenshot.',
+      );
     } finally {
       setBrowserBusy(false);
       setBusyLabel(null);

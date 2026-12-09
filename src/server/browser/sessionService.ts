@@ -8,7 +8,6 @@ import type {
 import { getBrowserProvider } from './providerRegistry';
 import {
   runPlaywrightSessionOperation,
-  type BrowserOperationResult,
   type CapturedTabState,
 } from './playwrightWorker';
 import { listSignedScreenshots, saveAndSignScreenshot } from './screenshotManager';
@@ -208,41 +207,23 @@ export async function createOrReuseBrowserSession(params: {
 
   const session = insertedSession as BrowserSessionRecord;
 
-  if (!remote.connectUrl) {
-    throw new Error('Remote provider did not return a CDP connectUrl');
-  }
-
-  const opResult: BrowserOperationResult = await runPlaywrightSessionOperation({
-    connectUrl: remote.connectUrl,
-    operation: params.initialUrl
-      ? { type: 'navigate', url: params.initialUrl }
-      : { type: 'snapshot' },
-  });
-
-  await params.supabase
-    .from('browser_sessions')
-    .update({ current_url: opResult.url })
-    .eq('id', session.id);
-
-  session.current_url = opResult.url;
-
-  const tabs = await syncTabsToDb(params.supabase, session.id, opResult.tabs);
-  const screenshot = await saveAndSignScreenshot({
-    supabase: params.supabase,
-    userId: params.userId,
-    sessionId: session.id,
-    pageUrl: opResult.url,
-    buffer: opResult.screenshotBuffer,
-  });
+  const tabs = await syncTabsToDb(params.supabase, session.id, [
+    {
+      tabReference: '0',
+      url: 'about:blank',
+      title: 'New Tab',
+      isActive: true,
+    },
+  ]);
 
   const { data: actionRow } = await params.supabase
     .from('browser_actions')
     .insert({
       session_id: session.id,
-      action_name: params.initialUrl ? 'create_and_navigate' : 'create_session',
-      action_arguments: params.initialUrl ? { url: params.initialUrl } : {},
+      action_name: 'create_session',
+      action_arguments: {},
       execution_status: 'succeeded',
-      result_summary: opResult.summary,
+      result_summary: `Created remote ${remote.provider} session`,
     })
     .select(
       'id, session_id, action_name, action_arguments, execution_status, result_summary, error_message, created_at',
@@ -252,7 +233,7 @@ export async function createOrReuseBrowserSession(params: {
   return {
     session,
     tabs,
-    screenshots: [screenshot],
+    screenshots: [],
     actions: actionRow ? [actionRow as BrowserActionRecord] : [],
   };
 }

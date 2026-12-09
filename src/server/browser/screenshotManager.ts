@@ -15,7 +15,7 @@ export async function saveAndSignScreenshot(params: {
 
   const { error: uploadError } = await params.supabase.storage
     .from('screenshots')
-    .upload(storagePath, params.buffer, {
+    .upload(storagePath, new Uint8Array(params.buffer), {
       contentType: 'image/png',
       upsert: false,
     });
