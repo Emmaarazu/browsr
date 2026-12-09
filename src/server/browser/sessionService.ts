@@ -32,7 +32,7 @@ export async function withSessionLock<T>(sessionId: string, task: () => Promise<
   }
 }
 
-async function syncTabsToDb(
+export async function syncBrowserTabsToDb(
   supabase: SupabaseClient,
   sessionId: string,
   tabs: CapturedTabState[],
@@ -126,10 +126,43 @@ export async function ensureLiveConnectUrl(
   return { connectUrl: remote.connectUrl, session };
 }
 
+export async function attachSessionToConversation(
+  supabase: SupabaseClient,
+  userId: string,
+  sessionId: string,
+  conversationId: string,
+): Promise<void> {
+  await supabase
+    .from('browser_sessions')
+    .update({ conversation_id: conversationId })
+    .eq('id', sessionId)
+    .eq('user_id', userId);
+}
+
+export async function getConversationBrowserSession(
+  supabase: SupabaseClient,
+  userId: string,
+  conversationId: string,
+): Promise<BrowserSessionRecord | null> {
+  const { data } = await supabase
+    .from('browser_sessions')
+    .select(
+      'id, user_id, conversation_id, profile_id, provider, provider_session_id, status, current_url, created_at, updated_at, expires_at',
+    )
+    .eq('user_id', userId)
+    .eq('conversation_id', conversationId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return (data as BrowserSessionRecord) ?? null;
+}
+
 export async function createOrReuseBrowserSession(params: {
   supabase: SupabaseClient;
   userId: string;
   userEmail: string;
+  conversationId?: string | null;
   initialUrl?: string;
   viewport?: { width: number; height: number };
   usePersistentProfile?: boolean;
@@ -185,6 +218,7 @@ export async function createOrReuseBrowserSession(params: {
     .from('browser_sessions')
     .insert({
       user_id: params.userId,
+      conversation_id: params.conversationId ?? null,
       profile_id: dbProfileId,
       provider: remote.provider,
       provider_session_id: remote.providerSessionId,
@@ -204,7 +238,7 @@ export async function createOrReuseBrowserSession(params: {
 
   const session = insertedSession as BrowserSessionRecord;
 
-  const tabs = await syncTabsToDb(params.supabase, session.id, [
+  const tabs = await syncBrowserTabsToDb(params.supabase, session.id, [
     {
       tabReference: '0',
       url: 'about:blank',
@@ -273,7 +307,7 @@ export async function executeSessionControl(params: {
       session.current_url = opResult.url;
       session.status = 'active';
 
-      const tabs = await syncTabsToDb(params.supabase, session.id, opResult.tabs);
+      const tabs = await syncBrowserTabsToDb(params.supabase, session.id, opResult.tabs);
       const screenshot = await saveAndSignScreenshot({
         supabase: params.supabase,
         userId: params.userId,

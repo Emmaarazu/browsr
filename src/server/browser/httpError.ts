@@ -4,7 +4,11 @@ export function mapBrowserErrorResponse(err: unknown, fallbackMessage: string): 
   const message = err instanceof Error ? err.message : fallbackMessage;
   const code = (err as Error & { code?: string }).code;
 
-  if (code === 'BROWSER_PROVIDER_NOT_CONFIGURED' || code === 'SUPABASE_NOT_CONFIGURED') {
+  if (
+    code === 'BROWSER_PROVIDER_NOT_CONFIGURED' ||
+    code === 'SUPABASE_NOT_CONFIGURED' ||
+    code === 'AI_PROVIDER_NOT_CONFIGURED'
+  ) {
     return NextResponse.json({ error: message, code }, { status: 503 });
   }
   if (code === 'SESSION_NOT_FOUND') {

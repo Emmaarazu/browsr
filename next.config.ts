@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['playwright-core'],
   outputFileTracingIncludes: {
     '/api/browser/**': ['./node_modules/playwright-core/**'],
+    '/api/agent/**': ['./node_modules/playwright-core/**'],
   },
   images: {
     unoptimized: true,

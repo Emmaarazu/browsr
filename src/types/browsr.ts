@@ -105,6 +105,8 @@ export interface BrowserScreenshotRecord {
 export interface BrowserActionRecord {
   id: string;
   session_id: string;
+  conversation_id?: string | null;
+  message_id?: string | null;
   action_name: string;
   action_arguments: Record<string, unknown>;
   execution_status: 'pending' | 'awaiting_approval' | 'running' | 'succeeded' | 'failed' | 'cancelled';
@@ -112,3 +114,52 @@ export interface BrowserActionRecord {
   error_message: string | null;
   created_at: string;
 }
+
+export type AgentRunStatus =
+  | 'idle'
+  | 'interpreting'
+  | 'planning'
+  | 'executing'
+  | 'verifying'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'failed'
+  | 'paused';
+
+export interface ConversationRecord {
+  id: string;
+  user_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
+
+export type MessageType =
+  | 'text'
+  | 'status'
+  | 'action_summary'
+  | 'screenshot'
+  | 'clarification'
+  | 'approval_request'
+  | 'error';
+
+export interface MessageRecord {
+  id: string;
+  conversation_id: string;
+  role: MessageRole;
+  content: string;
+  message_type: MessageType;
+  created_at: string;
+}
+
+export interface AgentStepSummary {
+  step: number;
+  toolName: string;
+  args: Record<string, unknown>;
+  status: 'succeeded' | 'failed' | 'awaiting_approval';
+  summary: string;
+  url?: string;
+}
+
