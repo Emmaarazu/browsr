@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Monitor, Send, ShieldCheck } from 'lucide-react';
 import type { ExecutionMode } from '@/types/browsr';
 import { useAuth } from '@/context/AuthContext';
@@ -12,11 +13,23 @@ const EXECUTION_MODES: { id: ExecutionMode; label: string }[] = [
   { id: 'autonomous', label: 'Autonomous' },
 ];
 
-export default function ChatPage() {
+function ChatWorkspaceContent() {
   const { providers } = useAuth();
+  const searchParams = useSearchParams();
+  const handoffUrl = searchParams?.get('url') ?? null;
+  const handoffQuery = searchParams?.get('q') ?? null;
+
   const [mode, setMode] = useState<ExecutionMode>('assisted');
   const [instruction, setInstruction] = useState('');
   const [stageNotice, setStageNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (handoffUrl && !instruction) {
+      setInstruction(`Open ${handoffUrl}`);
+    } else if (handoffQuery && !instruction) {
+      setInstruction(`Research "${handoffQuery}" in the browser`);
+    }
+  }, [handoffUrl, handoffQuery, instruction]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +72,14 @@ export default function ChatPage() {
         </div>
       </div>
 
+      {(handoffUrl || handoffQuery) && (
+        <div className="rounded-xl bg-[#111318] border border-white/[0.08] px-4 py-3 text-xs text-[#D1D5DB] flex flex-wrap items-center gap-2">
+          <span className="text-[#9CA3AF]">Carried from Tabs:</span>
+          {handoffUrl && <span className="font-mono text-[#F4F4F5] truncate">{handoffUrl}</span>}
+          {handoffQuery && <span className="text-[#F4F4F5]">&ldquo;{handoffQuery}&rdquo;</span>}
+        </div>
+      )}
+
       {/* Responsive Split: Browser Viewport + Conversation Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Remote Browser Preview Panel */}
@@ -68,7 +89,9 @@ export default function ChatPage() {
         >
           <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-mono text-[#9CA3AF] truncate">about:blank</p>
+              <p className="text-xs font-mono text-[#9CA3AF] truncate">
+                {handoffUrl || 'about:blank'}
+              </p>
             </div>
             <span className="text-xs text-[#9CA3AF] whitespace-nowrap shrink-0">
               {providers?.browser.configured ? providers.browser.provider : 'Browser unconfigured'}
@@ -144,5 +167,19 @@ export default function ChatPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 text-xs text-[#9CA3AF]">
+          Loading workspace...
+        </div>
+      }
+    >
+      <ChatWorkspaceContent />
+    </Suspense>
   );
 }
