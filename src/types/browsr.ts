@@ -61,3 +61,54 @@ export interface SearchAssistantMessage {
   content: string;
   inspectedUrl?: string;
 }
+
+export type BrowserSessionStatus =
+  | 'creating'
+  | 'active'
+  | 'disconnected'
+  | 'expired'
+  | 'closed'
+  | 'error';
+
+export interface BrowserSessionRecord {
+  id: string;
+  user_id: string;
+  conversation_id: string | null;
+  profile_id: string | null;
+  provider: string;
+  provider_session_id: string;
+  status: BrowserSessionStatus;
+  current_url: string | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string | null;
+}
+
+export interface BrowserTabRecord {
+  id: string;
+  session_id: string;
+  tab_reference: string;
+  url: string;
+  title: string;
+  is_active?: boolean;
+}
+
+export interface BrowserScreenshotRecord {
+  id: string;
+  session_id: string;
+  page_url: string;
+  storage_path: string;
+  signed_url: string | null;
+  created_at: string;
+}
+
+export interface BrowserActionRecord {
+  id: string;
+  session_id: string;
+  action_name: string;
+  action_arguments: Record<string, unknown>;
+  execution_status: 'pending' | 'awaiting_approval' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  result_summary: string | null;
+  error_message: string | null;
+  created_at: string;
+}
