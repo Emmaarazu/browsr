@@ -21,15 +21,36 @@ const EXECUTION_MODES: { id: ExecutionMode; label: string }[] = [
   { id: 'autonomous', label: 'Autonomous' },
 ];
 
-async function parseApiJson(res: Response): Promise<{ ok: boolean; data: Record<string, unknown>; errorText: string | null }> {
+function extractErrorDetail(parsed: Record<string, unknown>): string | null {
+  if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error;
+  if (parsed.error && typeof parsed.error === 'object') {
+    const nested = parsed.error as Record<string, unknown>;
+    if (typeof nested.message === 'string' && nested.message.trim()) {
+      return typeof nested.code === 'string'
+        ? `${nested.code}: ${nested.message}`
+        : nested.message;
+    }
+  }
+  if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message;
+  if (typeof parsed.code === 'string' && parsed.code.trim()) return parsed.code;
+  return null;
+}
+
+async function parseApiJson(
+  res: Response,
+  stepLabel?: string,
+): Promise<{ ok: boolean; data: Record<string, unknown>; errorText: string | null }> {
   const rawText = await res.text();
+  const prefix = stepLabel ? `[${stepLabel}] ` : '';
   try {
     const parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
     if (!res.ok) {
-      const msg =
-        typeof parsed.error === 'string'
-          ? parsed.error
-          : `Request failed with HTTP ${res.status}`;
+      const detail = extractErrorDetail(parsed);
+      const msg = detail
+        ? `${prefix}${detail}`
+        : rawText.trim()
+          ? `${prefix}HTTP ${res.status}: ${rawText.trim().slice(0, 180)}`
+          : `${prefix}Server returned HTTP ${res.status} with an empty response body`;
       return { ok: false, data: parsed, errorText: msg };
     }
     return { ok: true, data: parsed, errorText: null };
@@ -38,7 +59,7 @@ async function parseApiJson(res: Response): Promise<{ ok: boolean; data: Record<
     return {
       ok: false,
       data: {},
-      errorText: `Server error (HTTP ${res.status})${snippet ? `: ${snippet}` : ''}`,
+      errorText: `${prefix}Server error (HTTP ${res.status})${snippet ? `: ${snippet}` : ''}`,
     };
   }
 }
@@ -132,7 +153,7 @@ function ChatWorkspaceContent() {
         },
         body: JSON.stringify({}),
       });
-      const created = await parseApiJson(createRes);
+      const created = await parseApiJson(createRes, 'create session');
       if (!created.ok) {
         setBrowserError(created.errorText || 'Failed to create remote browser session.');
         return;
@@ -155,7 +176,7 @@ function ChatWorkspaceContent() {
             url: targetUrl,
           }),
         });
-        const navParsed = await parseApiJson(navRes);
+        const navParsed = await parseApiJson(navRes, 'initial navigate');
         if (!navParsed.ok) {
           setBrowserError(navParsed.errorText || 'Session created, but initial navigation failed.');
           return;
@@ -169,7 +190,7 @@ function ChatWorkspaceContent() {
             headers: { Authorization: `Bearer ${accessToken}` },
           },
         );
-        const shotParsed = await parseApiJson(shotRes);
+        const shotParsed = await parseApiJson(shotRes, 'initial screenshot');
         if (!shotParsed.ok) {
           setBrowserError(
             shotParsed.errorText || 'Session created, but initial screenshot capture failed.',

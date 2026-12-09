@@ -20,21 +20,21 @@ export async function GET(request: Request) {
     );
   }
 
-  const url = new URL(request.url);
-  const sessionId = url.searchParams.get('sessionId');
-  const refresh = url.searchParams.get('refresh') === '1';
-  const tabReference = url.searchParams.get('tabReference') ?? undefined;
+  try {
+    const url = new URL(request.url);
+    const sessionId = url.searchParams.get('sessionId');
+    const refresh = url.searchParams.get('refresh') === '1';
+    const tabReference = url.searchParams.get('tabReference') ?? undefined;
 
-  const session = await getOwnedSession(supabase, auth.user.id, sessionId);
-  if (!session) {
-    return NextResponse.json(
-      { error: 'Browser session not found', code: 'SESSION_NOT_FOUND' },
-      { status: 404 },
-    );
-  }
+    const session = await getOwnedSession(supabase, auth.user.id, sessionId);
+    if (!session) {
+      return NextResponse.json(
+        { error: 'Browser session not found', code: 'SESSION_NOT_FOUND' },
+        { status: 404 },
+      );
+    }
 
-  if (refresh) {
-    try {
+    if (refresh) {
       const result = await executeSessionControl({
         supabase,
         userId: auth.user.id,
@@ -44,20 +44,20 @@ export async function GET(request: Request) {
         operation: { type: 'snapshot', tabReference },
       });
       return NextResponse.json(result);
-    } catch (err) {
-      return mapBrowserErrorResponse(err, 'Failed to capture live screenshot');
     }
+
+    const screenshots = await listSignedScreenshots({
+      supabase,
+      sessionId: session.id,
+      limit: 12,
+    });
+
+    return NextResponse.json({
+      session,
+      screenshot: screenshots[0] ?? null,
+      screenshots,
+    });
+  } catch (err) {
+    return mapBrowserErrorResponse(err, 'Failed to capture live screenshot');
   }
-
-  const screenshots = await listSignedScreenshots({
-    supabase,
-    sessionId: session.id,
-    limit: 12,
-  });
-
-  return NextResponse.json({
-    session,
-    screenshot: screenshots[0] ?? null,
-    screenshots,
-  });
 }

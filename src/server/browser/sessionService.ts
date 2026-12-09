@@ -6,10 +6,7 @@ import type {
   BrowserTabRecord,
 } from '@/types/browsr';
 import { getBrowserProvider } from './providerRegistry';
-import {
-  runPlaywrightSessionOperation,
-  type CapturedTabState,
-} from './playwrightWorker';
+import type { BrowserOperation, CapturedTabState } from './playwrightWorker';
 import { listSignedScreenshots, saveAndSignScreenshot } from './screenshotManager';
 
 // Per-session mutex map preventing conflicting concurrent CDP commands on one session
@@ -244,7 +241,7 @@ export async function executeSessionControl(params: {
   sessionId: string;
   actionName: string;
   actionArgs?: Record<string, unknown>;
-  operation: Parameters<typeof runPlaywrightSessionOperation>[0]['operation'];
+  operation: BrowserOperation;
 }): Promise<{
   session: BrowserSessionRecord;
   tabs: BrowserTabRecord[];
@@ -262,6 +259,7 @@ export async function executeSessionControl(params: {
     const { connectUrl } = await ensureLiveConnectUrl(params.supabase, session);
 
     try {
+      const { runPlaywrightSessionOperation } = await import('./playwrightWorker');
       const opResult = await runPlaywrightSessionOperation({
         connectUrl,
         operation: params.operation,

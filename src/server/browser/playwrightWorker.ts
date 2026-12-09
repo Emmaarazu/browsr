@@ -64,17 +64,19 @@ async function verifyLandedUrlOrReset(page: Page): Promise<string> {
   return landedUrl || 'about:blank';
 }
 
+export type BrowserOperation =
+  | { type: 'snapshot'; tabReference?: string }
+  | { type: 'navigate'; url: string; tabReference?: string }
+  | { type: 'back'; tabReference?: string }
+  | { type: 'forward'; tabReference?: string }
+  | { type: 'refresh'; tabReference?: string }
+  | { type: 'new_tab'; url?: string }
+  | { type: 'switch_tab'; tabReference: string }
+  | { type: 'close_tab'; tabReference: string };
+
 export async function runPlaywrightSessionOperation(params: {
   connectUrl: string;
-  operation:
-    | { type: 'snapshot'; tabReference?: string }
-    | { type: 'navigate'; url: string; tabReference?: string }
-    | { type: 'back'; tabReference?: string }
-    | { type: 'forward'; tabReference?: string }
-    | { type: 'refresh'; tabReference?: string }
-    | { type: 'new_tab'; url?: string }
-    | { type: 'switch_tab'; tabReference: string }
-    | { type: 'close_tab'; tabReference: string };
+  operation: BrowserOperation;
 }): Promise<BrowserOperationResult> {
   if (params.operation.type === 'navigate') {
     await assertSafePublicUrl(params.operation.url);
