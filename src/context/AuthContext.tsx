@@ -1,6 +1,8 @@
+'use client';
+
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createClient, type Session, type SupabaseClient, type User } from '@supabase/supabase-js';
-import type { ProviderConfigSummary, PublicConfig, UserProfile } from '../types/browsr';
+import type { ProviderConfigSummary, PublicConfig, UserProfile } from '@/types/browsr';
 
 interface AuthContextValue {
   user: User | null;

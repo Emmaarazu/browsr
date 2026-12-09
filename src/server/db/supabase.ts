@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { getServerConfig } from '../config/env.js';
+import { getServerConfig } from '../config/env';
 
 export function createSupabaseAnonClient(): SupabaseClient | null {
   const cfg = getServerConfig();

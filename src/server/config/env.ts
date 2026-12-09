@@ -1,9 +1,4 @@
-import 'dotenv/config';
-
 export interface ServerConfig {
-  port: number;
-  host: string;
-  isProduction: boolean;
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseServiceRoleKey: string;
@@ -32,9 +27,6 @@ export function getServerConfig(): ServerConfig {
   const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
   return {
-    port: Number(process.env.PORT) || 3000,
-    host: '0.0.0.0',
-    isProduction: process.env.NODE_ENV === 'production',
     supabaseUrl: supabaseUrl.trim(),
     supabaseAnonKey: supabaseAnonKey.trim(),
     supabaseServiceRoleKey: supabaseServiceRoleKey.trim(),
