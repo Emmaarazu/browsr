@@ -131,7 +131,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Main Content Viewport */}
-        <main className="flex-1 pb-[76px] md:pb-8">{children}</main>
+        <main
+          className={
+            isTabsPage ? 'flex-1 flex flex-col pb-[60px] md:pb-0' : 'flex-1 pb-[76px] md:pb-8'
+          }
+        >
+          {children}
+        </main>
       </div>
 
       {/* Mobile Fixed Bottom Navigation Bar (3 Primary Destinations Only) */}

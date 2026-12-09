@@ -78,6 +78,7 @@ export default function TabsPage() {
     null,
   );
   const [session, setSession] = useState<BrowserSessionRecord | null>(null);
+  const [liveViewUrl, setLiveViewUrl] = useState<string | null>(null);
   const [tabs, setTabs] = useState<BrowserTabRecord[]>([]);
   const [screenshots, setScreenshots] = useState<BrowserScreenshotRecord[]>([]);
   const [browserBusy, setBrowserBusy] = useState(false);
@@ -135,6 +136,9 @@ export default function TabsPage() {
       const parsed = await parseJsonSafe(res);
       if (!parsed.ok) return;
       if (parsed.data.session) setSession(parsed.data.session as BrowserSessionRecord);
+      if ('liveViewUrl' in parsed.data) {
+        setLiveViewUrl((parsed.data.liveViewUrl as string | null) ?? null);
+      }
       if (Array.isArray(parsed.data.tabs)) setTabs(parsed.data.tabs as BrowserTabRecord[]);
       if (Array.isArray(parsed.data.screenshots)) {
         setScreenshots(parsed.data.screenshots as BrowserScreenshotRecord[]);
@@ -155,6 +159,7 @@ export default function TabsPage() {
 
   const applyBrowserPayload = (data: Record<string, unknown>) => {
     if ('session' in data) setSession((data.session as BrowserSessionRecord | null) ?? null);
+    if ('liveViewUrl' in data) setLiveViewUrl((data.liveViewUrl as string | null) ?? null);
     if (Array.isArray(data.tabs)) setTabs(data.tabs as BrowserTabRecord[]);
     if (Array.isArray(data.screenshots)) {
       setScreenshots(data.screenshots as BrowserScreenshotRecord[]);
@@ -177,6 +182,20 @@ export default function TabsPage() {
     setBrowserBusy(true);
     setBusyLabel(`Opening ${title || url} in Browsr...`);
 
+    const getDesiredViewport = () => {
+      if (typeof window === 'undefined') return { width: 390, height: 700 };
+      if (window.innerWidth < 768) {
+        return {
+          width: Math.max(360, Math.min(430, Math.round(window.innerWidth))),
+          height: Math.max(560, Math.min(860, Math.round(window.innerHeight - 170))),
+        };
+      }
+      return {
+        width: Math.max(800, Math.min(1440, Math.round(window.innerWidth - 260))),
+        height: Math.max(600, Math.min(960, Math.round(window.innerHeight - 140))),
+      };
+    };
+
     const createFreshSession = async (): Promise<BrowserSessionRecord | null> => {
       setBusyLabel('Starting Browsr remote Chromium...');
       const createRes = await fetch('/api/browser/session/create', {
@@ -185,7 +204,7 @@ export default function TabsPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ viewport: getDesiredViewport() }),
       });
       const created = await parseJsonSafe(createRes);
       if (!created.ok) {
@@ -441,7 +460,13 @@ export default function TabsPage() {
     : 'Search Browsr';
 
   return (
-    <div className="min-h-[calc(100dvh-60px)] md:min-h-dvh flex flex-col">
+    <div
+      className={
+        activeSiteTarget
+          ? 'h-[calc(100dvh-60px)] md:h-dvh flex flex-col overflow-hidden'
+          : 'min-h-[calc(100dvh-60px)] md:min-h-dvh flex flex-col'
+      }
+    >
       {/* Custom Top Nav on Tabs: [Email Icon Card] [Search Browsr Card] [v] */}
       {!searchOverlayOpen && !topNavCollapsed && (
         <header className="sticky top-0 z-30 bg-[#090A0D]/95 backdrop-blur-md px-3 sm:px-5 py-2.5 flex items-center gap-2.5">
@@ -502,10 +527,12 @@ export default function TabsPage() {
       {activeSiteTarget ? (
         <InAppBrowserView
           session={session}
+          liveViewUrl={liveViewUrl}
           tabs={tabs}
           latestScreenshot={screenshots[0] ?? null}
           targetTitle={activeSiteTarget.title}
           targetUrl={activeSiteTarget.url}
+          topNavCollapsed={topNavCollapsed}
           busy={browserBusy}
           busyLabel={busyLabel}
           error={browserError}
@@ -700,6 +727,9 @@ export default function TabsPage() {
         onClose={() => setAiDrawerOpen(false)}
         onBrowserStateUpdated={(payload) => {
           if ('session' in payload && payload.session !== undefined) setSession(payload.session);
+          if ('liveViewUrl' in payload && payload.liveViewUrl !== undefined) {
+            setLiveViewUrl(payload.liveViewUrl);
+          }
           if (Array.isArray(payload.tabs)) setTabs(payload.tabs);
           if (Array.isArray(payload.screenshots)) setScreenshots(payload.screenshots);
           else if (payload.screenshot) {

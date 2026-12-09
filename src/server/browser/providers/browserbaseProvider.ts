@@ -113,15 +113,47 @@ export class BrowserbaseProvider implements BrowserProviderAdapter {
     }
 
     const data = (await res.json()) as BrowserbaseSessionPayload;
+    const status = mapBrowserbaseStatus(data.status || 'RUNNING');
+    const liveViewUrl = status === 'active' ? await this.getLiveViewUrl(data.id).catch(() => null) : null;
+
     return {
       provider: this.name,
       providerSessionId: data.id,
       connectUrl:
         data.connectUrl ||
         `wss://connect.browserbase.com?apiKey=${encodeURIComponent(this.apiKey)}&sessionId=${encodeURIComponent(data.id)}`,
-      status: mapBrowserbaseStatus(data.status || 'RUNNING'),
+      liveViewUrl,
+      status,
       expiresAt: data.expiresAt ?? null,
     };
+  }
+
+  async getLiveViewUrl(providerSessionId: string): Promise<string | null> {
+    const res = await fetch(
+      `${this.baseUrl}/v1/sessions/${encodeURIComponent(providerSessionId)}/debug`,
+      {
+        method: 'GET',
+        signal: AbortSignal.timeout(10000),
+        headers: {
+          'x-bb-api-key': this.apiKey,
+        },
+      },
+    );
+
+    if (!res.ok) return null;
+    const debug = (await res.json()) as {
+      debuggerFullscreenUrl?: string;
+      debuggerUrl?: string;
+    };
+    const raw = debug.debuggerFullscreenUrl || debug.debuggerUrl;
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      parsed.searchParams.set('navbar', 'false');
+      return parsed.toString();
+    } catch {
+      return raw;
+    }
   }
 
   async getSession(providerSessionId: string): Promise<RemoteSessionInfo> {
@@ -141,6 +173,7 @@ export class BrowserbaseProvider implements BrowserProviderAdapter {
         provider: this.name,
         providerSessionId,
         connectUrl: null,
+        liveViewUrl: null,
         status: 'expired',
         expiresAt: null,
       };
@@ -153,6 +186,7 @@ export class BrowserbaseProvider implements BrowserProviderAdapter {
 
     const data = (await res.json()) as BrowserbaseSessionPayload;
     const status = mapBrowserbaseStatus(data.status);
+    const liveViewUrl = status === 'active' ? await this.getLiveViewUrl(data.id).catch(() => null) : null;
 
     return {
       provider: this.name,
@@ -162,6 +196,7 @@ export class BrowserbaseProvider implements BrowserProviderAdapter {
           ? data.connectUrl ||
             `wss://connect.browserbase.com?apiKey=${encodeURIComponent(this.apiKey)}&sessionId=${encodeURIComponent(data.id)}`
           : null,
+      liveViewUrl,
       status,
       expiresAt: data.expiresAt ?? null,
     };

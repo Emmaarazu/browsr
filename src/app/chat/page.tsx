@@ -91,6 +91,7 @@ function ChatWorkspaceContent() {
 
   // Stage 3 Browser Session State
   const [session, setSession] = useState<BrowserSessionRecord | null>(null);
+  const [liveViewUrl, setLiveViewUrl] = useState<string | null>(null);
   const [tabs, setTabs] = useState<BrowserTabRecord[]>([]);
   const [screenshots, setScreenshots] = useState<BrowserScreenshotRecord[]>([]);
   const [actions, setActions] = useState<BrowserActionRecord[]>([]);
@@ -109,6 +110,7 @@ function ChatWorkspaceContent() {
 
   const applyOperationPayload = useCallback((data: Record<string, unknown>) => {
     if ('session' in data) setSession((data.session as BrowserSessionRecord | null) ?? null);
+    if ('liveViewUrl' in data) setLiveViewUrl((data.liveViewUrl as string | null) ?? null);
     if (Array.isArray(data.tabs)) setTabs(data.tabs as BrowserTabRecord[]);
     if (Array.isArray(data.screenshots)) {
       setScreenshots(data.screenshots as BrowserScreenshotRecord[]);
@@ -289,6 +291,7 @@ function ChatWorkspaceContent() {
         return;
       }
       setSession((prev) => (prev ? { ...prev, status: 'closed' } : null));
+      setLiveViewUrl(null);
       void hydrateSession();
     } catch (err) {
       setBrowserError(
@@ -653,6 +656,7 @@ function ChatWorkspaceContent() {
         >
           <BrowserPreviewPanel
             session={session}
+            liveViewUrl={liveViewUrl}
             tabs={tabs}
             screenshots={screenshots}
             actions={actions}

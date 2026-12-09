@@ -24,6 +24,7 @@ interface InAppAiDrawerProps {
   onClose: () => void;
   onBrowserStateUpdated: (payload: {
     session?: BrowserSessionRecord | null;
+    liveViewUrl?: string | null;
     tabs?: BrowserTabRecord[];
     screenshot?: BrowserScreenshotRecord | null;
     screenshots?: BrowserScreenshotRecord[];
@@ -183,6 +184,10 @@ export function InAppAiDrawer({
 
       onBrowserStateUpdated({
         session: (parsed.session as BrowserSessionRecord) ?? undefined,
+        liveViewUrl:
+          typeof parsed.liveViewUrl === 'string' || parsed.liveViewUrl === null
+            ? (parsed.liveViewUrl as string | null)
+            : undefined,
         tabs: (parsed.tabs as BrowserTabRecord[]) ?? undefined,
         screenshot: (parsed.screenshot as BrowserScreenshotRecord) ?? undefined,
         screenshots: (parsed.screenshots as BrowserScreenshotRecord[]) ?? undefined,

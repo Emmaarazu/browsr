@@ -97,7 +97,7 @@ export async function getOwnedSession(
 export async function ensureLiveConnectUrl(
   supabase: SupabaseClient,
   session: BrowserSessionRecord,
-): Promise<{ connectUrl: string; session: BrowserSessionRecord }> {
+): Promise<{ connectUrl: string; liveViewUrl: string | null; session: BrowserSessionRecord }> {
   if (session.status !== 'active' && session.status !== 'creating') {
     const err = new Error(`Browser session is ${session.status}. Start a new session to continue.`);
     (err as Error & { code?: string }).code =
@@ -123,7 +123,11 @@ export async function ensureLiveConnectUrl(
     throw err;
   }
 
-  return { connectUrl: remote.connectUrl, session };
+  return {
+    connectUrl: remote.connectUrl,
+    liveViewUrl: remote.liveViewUrl ?? null,
+    session,
+  };
 }
 
 export async function attachSessionToConversation(
@@ -168,6 +172,7 @@ export async function createOrReuseBrowserSession(params: {
   usePersistentProfile?: boolean;
 }): Promise<{
   session: BrowserSessionRecord;
+  liveViewUrl: string | null;
   tabs: BrowserTabRecord[];
   screenshots: BrowserScreenshotRecord[];
   actions: BrowserActionRecord[];
@@ -263,6 +268,7 @@ export async function createOrReuseBrowserSession(params: {
 
   return {
     session,
+    liveViewUrl: remote.liveViewUrl ?? null,
     tabs,
     screenshots: [],
     actions: actionRow ? [actionRow as BrowserActionRecord] : [],
@@ -278,6 +284,7 @@ export async function executeSessionControl(params: {
   operation: BrowserOperation;
 }): Promise<{
   session: BrowserSessionRecord;
+  liveViewUrl: string | null;
   tabs: BrowserTabRecord[];
   screenshot: BrowserScreenshotRecord;
   action: BrowserActionRecord | null;
@@ -290,7 +297,7 @@ export async function executeSessionControl(params: {
       throw err;
     }
 
-    const { connectUrl } = await ensureLiveConnectUrl(params.supabase, session);
+    const { connectUrl, liveViewUrl } = await ensureLiveConnectUrl(params.supabase, session);
 
     try {
       const { runPlaywrightSessionOperation } = await import('./playwrightWorker');
@@ -332,6 +339,7 @@ export async function executeSessionControl(params: {
 
       return {
         session,
+        liveViewUrl,
         tabs,
         screenshot,
         action: (actionRow as BrowserActionRecord) ?? null,
@@ -356,14 +364,17 @@ export async function getSessionHydrationState(params: {
   sessionId?: string | null;
 }): Promise<{
   session: BrowserSessionRecord | null;
+  liveViewUrl: string | null;
   tabs: BrowserTabRecord[];
   screenshots: BrowserScreenshotRecord[];
   actions: BrowserActionRecord[];
 }> {
   const session = await getOwnedSession(params.supabase, params.userId, params.sessionId);
   if (!session) {
-    return { session: null, tabs: [], screenshots: [], actions: [] };
+    return { session: null, liveViewUrl: null, tabs: [], screenshots: [], actions: [] };
   }
+
+  let liveViewUrl: string | null = null;
 
   if (session.status === 'active') {
     try {
@@ -376,6 +387,8 @@ export async function getSessionHydrationState(params: {
           .update({ status: nextStatus })
           .eq('id', session.id);
         session.status = nextStatus;
+      } else {
+        liveViewUrl = remote.liveViewUrl ?? null;
       }
     } catch {
       // If provider temporarily unreachable, keep DB record status without crashing hydration
@@ -401,6 +414,7 @@ export async function getSessionHydrationState(params: {
 
   return {
     session,
+    liveViewUrl,
     tabs: (tabsData as BrowserTabRecord[]) ?? [],
     screenshots,
     actions: (actionsData as BrowserActionRecord[]) ?? [],

@@ -60,7 +60,7 @@ export async function GET(
           userId: auth.user.id,
           sessionId: linkedSession.id,
         })
-      : { session: null, tabs: [], screenshots: [], actions: [] };
+      : { session: null, liveViewUrl: null, tabs: [], screenshots: [], actions: [] };
 
     return NextResponse.json({
       conversation,

@@ -41,6 +41,7 @@ export interface AgentTurnResult {
   statusTimeline: AgentRunStatus[];
   steps: AgentStepSummary[];
   session: BrowserSessionRecord;
+  liveViewUrl: string | null;
   tabs: BrowserTabRecord[];
   screenshot: BrowserScreenshotRecord | null;
   screenshots: BrowserScreenshotRecord[];
@@ -108,6 +109,7 @@ async function resolveOrProvisionLiveSession(params: {
 }): Promise<{
   session: BrowserSessionRecord;
   connectUrl: string;
+  liveViewUrl: string | null;
   sessionRecreated: boolean;
 }> {
   const candidates: (BrowserSessionRecord | null)[] = [];
@@ -137,7 +139,12 @@ async function resolveOrProvisionLiveSession(params: {
         );
         live.session.conversation_id = params.conversationId;
       }
-      return { session: live.session, connectUrl: live.connectUrl, sessionRecreated: false };
+      return {
+        session: live.session,
+        connectUrl: live.connectUrl,
+        liveViewUrl: live.liveViewUrl,
+        sessionRecreated: false,
+      };
     } catch {
       // Session expired or disconnected; try next or create a fresh one
     }
@@ -154,6 +161,7 @@ async function resolveOrProvisionLiveSession(params: {
   return {
     session: live.session,
     connectUrl: live.connectUrl,
+    liveViewUrl: live.liveViewUrl ?? created.liveViewUrl ?? null,
     sessionRecreated: true,
   };
 }
@@ -245,7 +253,7 @@ export async function runAgentConversationTurn(params: {
 
   // 4. Resolve or provision remote Chromium session
   statusTimeline.push('planning');
-  const { session, connectUrl, sessionRecreated } = await resolveOrProvisionLiveSession({
+  const { session, connectUrl, liveViewUrl, sessionRecreated } = await resolveOrProvisionLiveSession({
     supabase: params.supabase,
     userId: params.userId,
     userEmail: params.userEmail,
@@ -537,6 +545,7 @@ export async function runAgentConversationTurn(params: {
         statusTimeline,
         steps,
         session,
+        liveViewUrl,
         tabs: updatedTabs,
         screenshot: latestScreenshot ?? screenshots[0] ?? null,
         screenshots,

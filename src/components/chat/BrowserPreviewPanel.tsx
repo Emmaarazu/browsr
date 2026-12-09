@@ -23,6 +23,7 @@ import type {
 
 interface BrowserPreviewPanelProps {
   session: BrowserSessionRecord | null;
+  liveViewUrl?: string | null;
   tabs: BrowserTabRecord[];
   screenshots: BrowserScreenshotRecord[];
   actions: BrowserActionRecord[];
@@ -45,6 +46,7 @@ interface BrowserPreviewPanelProps {
 
 export function BrowserPreviewPanel({
   session,
+  liveViewUrl = null,
   tabs,
   screenshots,
   actions,
@@ -64,12 +66,21 @@ export function BrowserPreviewPanel({
   const [urlInput, setUrlInput] = useState(initialUrlInput || '');
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
   const [showActionHistory, setShowActionHistory] = useState(false);
+  const [viewMode, setViewMode] = useState<'live' | 'snapshot'>('live');
 
   const isSessionActive = session?.status === 'active';
   const latestShot = screenshots[0] ?? null;
   const displayedShot =
     screenshots.find((s) => s.id === selectedShotId) ?? latestShot;
   const isViewingLatest = Boolean(displayedShot && latestShot && displayedShot.id === latestShot.id);
+  const canShowLiveIframe = Boolean(liveViewUrl && isSessionActive);
+  const showingLiveIframe = canShowLiveIframe && viewMode === 'live';
+
+  useEffect(() => {
+    if (liveViewUrl && isSessionActive) {
+      setViewMode('live');
+    }
+  }, [liveViewUrl, isSessionActive]);
 
   useEffect(() => {
     if (session?.current_url && session.current_url !== 'about:blank') {
@@ -115,6 +126,29 @@ export function BrowserPreviewPanel({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {canShowLiveIframe && (
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#090A0D] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('live')}
+                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                    viewMode === 'live' ? 'bg-[#1D222C] text-blue-400' : 'text-[#9CA3AF]'
+                  }`}
+                >
+                  Live
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('snapshot')}
+                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                    viewMode === 'snapshot' ? 'bg-[#1D222C] text-[#F4F4F5]' : 'text-[#9CA3AF]'
+                  }`}
+                >
+                  Snapshots
+                </button>
+              </div>
+            )}
+
             {!isSessionActive ? (
               <button
                 type="button"
@@ -263,9 +297,17 @@ export function BrowserPreviewPanel({
         </div>
       )}
 
-      {/* Main Viewport Screenshot */}
+      {/* Main Interactive Live View or Snapshot */}
       <div className="relative aspect-[16/10] bg-[#0B0C10] flex items-center justify-center overflow-hidden">
-        {displayedShot?.signed_url ? (
+        {showingLiveIframe && liveViewUrl ? (
+          <iframe
+            key={liveViewUrl}
+            src={liveViewUrl}
+            title={`Interactive remote browser (${session?.current_url || 'live'})`}
+            allow="clipboard-read; clipboard-write; autoplay; fullscreen"
+            className="w-full h-full border-0 bg-white block"
+          />
+        ) : displayedShot?.signed_url ? (
           <>
             <img
               src={displayedShot.signed_url}
@@ -338,7 +380,10 @@ export function BrowserPreviewPanel({
                   <button
                     key={shot.id}
                     type="button"
-                    onClick={() => setSelectedShotId(shot.id)}
+                    onClick={() => {
+                      setSelectedShotId(shot.id);
+                      setViewMode('snapshot');
+                    }}
                     title={`${shot.page_url} (${new Date(shot.created_at).toLocaleTimeString()})`}
                     className={`relative w-20 h-12 rounded-lg overflow-hidden border shrink-0 transition-colors ${
                       selected

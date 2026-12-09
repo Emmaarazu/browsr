@@ -9,6 +9,8 @@ interface SteelSessionPayload {
   id: string;
   status?: string;
   websocketUrl?: string;
+  debugUrl?: string;
+  sessionViewerUrl?: string;
   timeout?: number;
   createdAt?: string;
 }
@@ -42,6 +44,19 @@ export class SteelProvider implements BrowserProviderAdapter {
       h['steel-api-key'] = this.apiKey;
     }
     return h;
+  }
+
+  private buildLiveViewUrl(payload: SteelSessionPayload): string | null {
+    const raw = payload.debugUrl || payload.sessionViewerUrl;
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      parsed.searchParams.set('interactive', 'true');
+      parsed.searchParams.set('showControls', 'false');
+      return parsed.toString();
+    } catch {
+      return raw;
+    }
   }
 
   private buildConnectUrl(websocketUrl: string | undefined, sessionId: string): string {
@@ -85,9 +100,15 @@ export class SteelProvider implements BrowserProviderAdapter {
       provider: this.name,
       providerSessionId: data.id,
       connectUrl: this.buildConnectUrl(data.websocketUrl, data.id),
+      liveViewUrl: this.buildLiveViewUrl(data),
       status: mapSteelStatus(data.status || 'live'),
       expiresAt,
     };
+  }
+
+  async getLiveViewUrl(providerSessionId: string): Promise<string | null> {
+    const info = await this.getSession(providerSessionId);
+    return info.liveViewUrl ?? null;
   }
 
   async getSession(providerSessionId: string): Promise<RemoteSessionInfo> {
@@ -105,6 +126,7 @@ export class SteelProvider implements BrowserProviderAdapter {
         provider: this.name,
         providerSessionId,
         connectUrl: null,
+        liveViewUrl: null,
         status: 'expired',
         expiresAt: null,
       };
@@ -122,6 +144,7 @@ export class SteelProvider implements BrowserProviderAdapter {
       provider: this.name,
       providerSessionId: data.id,
       connectUrl: status === 'active' ? this.buildConnectUrl(data.websocketUrl, data.id) : null,
+      liveViewUrl: status === 'active' ? this.buildLiveViewUrl(data) : null,
       status,
       expiresAt: null,
     };

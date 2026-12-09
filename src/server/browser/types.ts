@@ -4,6 +4,7 @@ export interface RemoteSessionInfo {
   provider: string;
   providerSessionId: string;
   connectUrl: string | null;
+  liveViewUrl?: string | null;
   status: BrowserSessionStatus;
   expiresAt: string | null;
 }
@@ -20,5 +21,6 @@ export interface BrowserProviderAdapter {
   createSession(options?: CreateRemoteSessionOptions): Promise<RemoteSessionInfo>;
   getSession(providerSessionId: string): Promise<RemoteSessionInfo>;
   releaseSession(providerSessionId: string): Promise<void>;
+  getLiveViewUrl?(providerSessionId: string): Promise<string | null>;
   createProfile?(label: string): Promise<{ providerProfileId: string }>;
 }
