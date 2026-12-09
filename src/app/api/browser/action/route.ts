@@ -13,7 +13,9 @@ type SupportedManualAction =
   | 'refresh'
   | 'new_tab'
   | 'switch_tab'
-  | 'close_tab';
+  | 'close_tab'
+  | 'click_at'
+  | 'scroll';
 
 export async function POST(request: Request) {
   const { auth, errorResponse } = await authenticateRequest(request);
@@ -32,6 +34,9 @@ export async function POST(request: Request) {
     action?: unknown;
     tabReference?: unknown;
     url?: unknown;
+    xRatio?: unknown;
+    yRatio?: unknown;
+    direction?: unknown;
   };
   try {
     body = await request.json();
@@ -82,11 +87,28 @@ export async function POST(request: Request) {
       }
       operation = { type: 'close_tab', tabReference };
       break;
+    case 'click_at': {
+      const xRatio = typeof body.xRatio === 'number' ? body.xRatio : NaN;
+      const yRatio = typeof body.yRatio === 'number' ? body.yRatio : NaN;
+      if (!Number.isFinite(xRatio) || !Number.isFinite(yRatio)) {
+        return NextResponse.json(
+          { error: 'xRatio and yRatio are required for click_at', code: 'BAD_REQUEST' },
+          { status: 400 },
+        );
+      }
+      operation = { type: 'click_at', xRatio, yRatio, tabReference };
+      break;
+    }
+    case 'scroll': {
+      const direction = body.direction === 'up' ? 'up' : 'down';
+      operation = { type: 'scroll', direction, tabReference };
+      break;
+    }
     default:
       return NextResponse.json(
         {
           error:
-            'Unsupported manual action. Allowed: back, forward, refresh, new_tab, switch_tab, close_tab',
+            'Unsupported manual action. Allowed: back, forward, refresh, new_tab, switch_tab, close_tab, click_at, scroll',
           code: 'UNSUPPORTED_ACTION',
         },
         { status: 400 },

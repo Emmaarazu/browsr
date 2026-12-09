@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutGrid, MessageSquare, Layers, Settings, User as UserIcon } from 'lucide-react';
+import { LayoutGrid, MessageSquare, Layers, User as UserIcon } from 'lucide-react';
 import { BrowsrMark } from './BrowsrMark';
 import { useAuth } from '@/context/AuthContext';
 
@@ -16,7 +16,7 @@ const PRIMARY_NAV = [
 function getPageTitle(pathname: string): string {
   if (pathname.startsWith('/chat')) return 'Chat';
   if (pathname.startsWith('/jobs')) return 'Jobs';
-  if (pathname.startsWith('/settings')) return 'Settings';
+  if (pathname.startsWith('/settings')) return 'Account & Settings';
   if (pathname.startsWith('/auth')) return 'Account';
   return 'Tabs';
 }
@@ -25,6 +25,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const pathname = usePathname() || '/tabs';
   const pageTitle = getPageTitle(pathname);
+  const isTabsPage = pathname === '/tabs' || pathname === '/';
   const isSettingsActive = pathname.startsWith('/settings');
 
   const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : null;
@@ -71,17 +72,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="p-3 border-t border-white/[0.08]">
           <Link
             href={user ? '/settings' : '/auth'}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/[0.04] transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              isSettingsActive
+                ? 'bg-[#181C24] border border-white/[0.08]'
+                : 'hover:bg-white/[0.04] border border-transparent'
+            }`}
           >
-            <div className="w-8 h-8 rounded-full bg-[#181C24] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-[#F4F4F5] shrink-0">
-              {userInitial ?? <UserIcon className="w-4 h-4 text-[#9CA3AF]" />}
+            <div className="w-8 h-8 rounded-full bg-blue-400 flex items-center justify-center text-xs font-bold text-[#090A0D] shrink-0">
+              {userInitial ?? <UserIcon className="w-4 h-4 text-[#090A0D]" />}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-[#F4F4F5] truncate">
                 {user ? user.email : 'Sign in'}
               </p>
               <p className="text-[11px] text-[#9CA3AF] truncate">
-                {user ? 'Signed in' : 'Supabase account'}
+                {user ? 'Account & Settings' : 'Supabase account'}
               </p>
             </div>
           </Link>
@@ -90,52 +95,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Navigation Bar (Mobile & Desktop) */}
-        <header className="sticky top-0 z-30 h-[52px] md:h-14 bg-[#090A0D]/90 backdrop-blur-md border-b border-white/[0.08] px-4 md:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link
-              href="/tabs"
-              className="flex md:hidden items-center gap-2 text-[#F4F4F5] font-semibold tracking-tight whitespace-nowrap shrink-0"
-            >
-              <BrowsrMark className="w-5 h-5 text-[#F4F4F5]" />
-              <span className="text-[15px]">Browsr</span>
-            </Link>
-            <h1 className="hidden md:block text-sm font-semibold text-[#F4F4F5] tracking-wide truncate">
-              {pageTitle}
-            </h1>
-          </div>
+        {/* Top Navigation Bar (Owned by TabsPage on /tabs for collapsible Search Browsr bar) */}
+        {!isTabsPage && (
+          <header className="sticky top-0 z-30 h-[52px] md:h-14 bg-[#090A0D]/90 backdrop-blur-md px-4 md:px-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href={user ? '/settings' : '/auth'}
+                aria-label={user ? 'Account and Settings' : 'Sign in'}
+                className="flex md:hidden items-center justify-center w-10 h-10 rounded-full bg-blue-400 hover:bg-blue-300 text-sm font-bold text-[#090A0D] shrink-0 transition-colors"
+              >
+                {userInitial ?? <UserIcon className="w-4 h-4 text-[#090A0D]" />}
+              </Link>
+              <h1 className="hidden md:block text-sm font-semibold text-[#F4F4F5] tracking-wide truncate">
+                {pageTitle}
+              </h1>
+            </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Link
-              href={user ? '/settings' : '/auth'}
-              aria-label={user ? 'Account profile' : 'Sign in'}
-              className="min-h-[44px] min-w-[44px] px-2.5 flex items-center justify-center gap-2 rounded-lg text-xs font-medium text-[#9CA3AF] hover:text-[#F4F4F5] hover:bg-white/[0.05] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              {userInitial ? (
-                <span className="w-6 h-6 rounded-full bg-[#181C24] border border-white/[0.12] flex items-center justify-center text-[11px] font-semibold text-[#F4F4F5]">
-                  {userInitial}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Link
+                href={user ? '/settings' : '/auth'}
+                aria-label={user ? 'Account & Settings' : 'Sign in'}
+                className={`hidden md:inline-flex min-h-[40px] px-3 items-center gap-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
+                  isSettingsActive
+                    ? 'bg-[#181C24] text-[#F4F4F5] border-white/[0.12]'
+                    : 'bg-[#111318] text-[#9CA3AF] hover:text-[#F4F4F5] border-white/[0.08]'
+                }`}
+              >
+                <span className="w-6 h-6 rounded-full bg-blue-400 flex items-center justify-center text-[11px] font-bold text-[#090A0D]">
+                  {userInitial ?? <UserIcon className="w-3.5 h-3.5 text-[#090A0D]" />}
                 </span>
-              ) : (
-                <>
-                  <UserIcon className="w-4 h-4" />
-                  <span className="hidden sm:inline">Sign in</span>
-                </>
-              )}
-            </Link>
-
-            <Link
-              href="/settings"
-              aria-label="Settings"
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                isSettingsActive
-                  ? 'bg-[#181C24] text-blue-400 border border-white/[0.08]'
-                  : 'text-[#9CA3AF] hover:text-[#F4F4F5] hover:bg-white/[0.05]'
-              }`}
-            >
-              <Settings className="w-[18px] h-[18px]" />
-            </Link>
-          </div>
-        </header>
+                <span>{user ? 'Account & Settings' : 'Sign in'}</span>
+              </Link>
+            </div>
+          </header>
+        )}
 
         {/* Main Content Viewport */}
         <main className="flex-1 pb-[76px] md:pb-8">{children}</main>

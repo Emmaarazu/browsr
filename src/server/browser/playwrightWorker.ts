@@ -72,7 +72,9 @@ export type BrowserOperation =
   | { type: 'refresh'; tabReference?: string }
   | { type: 'new_tab'; url?: string }
   | { type: 'switch_tab'; tabReference: string }
-  | { type: 'close_tab'; tabReference: string };
+  | { type: 'close_tab'; tabReference: string }
+  | { type: 'click_at'; xRatio: number; yRatio: number; tabReference?: string }
+  | { type: 'scroll'; direction: 'up' | 'down'; amount?: number; tabReference?: string };
 
 export async function runPlaywrightSessionOperation(params: {
   connectUrl: string;
@@ -178,6 +180,40 @@ export async function runPlaywrightSessionOperation(params: {
         page = remaining[Math.max(0, idx - 1)] ?? remaining[0];
         await page.bringToFront();
         summary = `Closed tab ${idx + 1}`;
+        break;
+      }
+
+      case 'click_at': {
+        const vp = page.viewportSize() ?? { width: 1280, height: 800 };
+        const clampedX = Math.max(0, Math.min(1, params.operation.xRatio));
+        const clampedY = Math.max(0, Math.min(1, params.operation.yRatio));
+        const px = Math.round(clampedX * vp.width);
+        const py = Math.round(clampedY * vp.height);
+
+        await page.mouse.click(px, py);
+        await page.waitForLoadState('domcontentloaded', { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(350);
+
+        const pagesAfter = context.pages();
+        if (pagesAfter.length > 0 && pagesAfter[pagesAfter.length - 1] !== page) {
+          const newest = pagesAfter[pagesAfter.length - 1];
+          if (newest.url() && newest.url() !== 'about:blank') {
+            page = newest;
+            await page.bringToFront();
+          }
+        }
+
+        const landedUrl = await verifyLandedUrlOrReset(page);
+        summary = `Clicked at (${px}, ${py}) -> ${landedUrl}`;
+        break;
+      }
+
+      case 'scroll': {
+        const dist = params.operation.amount ?? 560;
+        const delta = params.operation.direction === 'up' ? -dist : dist;
+        await page.evaluate((y) => window.scrollBy(0, y), delta);
+        await page.waitForTimeout(200);
+        summary = `Scrolled ${params.operation.direction}`;
         break;
       }
     }

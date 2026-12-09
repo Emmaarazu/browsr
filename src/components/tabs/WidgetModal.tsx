@@ -131,7 +131,7 @@ export function WidgetModal({
 
         <div className="flex items-center justify-between gap-3">
           <h3 id="widget-modal-title" className="text-base font-semibold text-[#F4F4F5]">
-            {editingWidget ? 'Edit website' : 'Add website'}
+            {editingWidget ? 'Edit tab' : 'Add tab'}
           </h3>
           <button
             type="button"
@@ -212,7 +212,7 @@ export function WidgetModal({
               disabled={saving}
               className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white transition-colors"
             >
-              {saving ? 'Saving...' : editingWidget ? 'Save changes' : 'Save website'}
+              {saving ? 'Saving...' : editingWidget ? 'Save changes' : 'Save tab'}
             </button>
           </div>
         </form>

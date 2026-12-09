@@ -2,12 +2,16 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { ArrowLeft, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 export default function SettingsPage() {
   const { user, profile, supabaseConfigured, providers, signOut } = useAuth();
   const [viewportPreset, setViewportPreset] = useState<'desktop' | 'mobile'>('desktop');
   const [signingOut, setSigningOut] = useState(false);
+
+  const userInitial = user?.email ? user.email.charAt(0).toUpperCase() : null;
+  const displayName = user?.email ? user.email.split('@')[0] : 'Guest';
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -20,54 +24,62 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-6 md:py-8 space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-xl md:text-2xl font-semibold tracking-tight text-[#F4F4F5]">
-          Settings
-        </h2>
-        <p className="text-sm text-[#9CA3AF]">
-          Account, AI model configuration, browser infrastructure, and safety controls.
-        </p>
-      </div>
-
-      {/* Account */}
-      <section className="rounded-2xl bg-[#111318] border border-white/[0.08] divide-y divide-white/[0.06]">
-        <div className="px-5 py-4">
-          <h3 className="text-sm font-semibold text-[#F4F4F5]">Account</h3>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
-            Supabase authentication and profile ownership.
+      <div className="flex items-center gap-3">
+        <Link
+          href="/tabs"
+          aria-label="Back to Tabs"
+          className="h-10 w-10 rounded-xl bg-[#111318] border border-white/[0.08] flex items-center justify-center text-[#9CA3AF] hover:text-[#F4F4F5] transition-colors shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </Link>
+        <div className="space-y-0.5 min-w-0">
+          <h2 className="text-xl md:text-2xl font-semibold tracking-tight text-[#F4F4F5]">
+            Account &amp; Settings
+          </h2>
+          <p className="text-xs sm:text-sm text-[#9CA3AF]">
+            Profile card, AI models, remote browser configuration, and safety controls.
           </p>
         </div>
-        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <p className="text-sm font-medium text-[#F4F4F5] truncate">
+      </div>
+
+      {/* Email / Name Card */}
+      <section className="rounded-2xl bg-[#111318] border border-white/[0.08] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-full bg-blue-400 flex items-center justify-center text-base font-bold text-[#090A0D] shrink-0">
+            {userInitial ?? <UserIcon className="w-5 h-5 text-[#090A0D]" />}
+          </div>
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-sm font-semibold text-[#F4F4F5] truncate">{displayName}</p>
+            <p className="text-xs text-[#9CA3AF] truncate">
               {user ? user.email : 'Not signed in'}
             </p>
-            <p className="text-xs text-[#9CA3AF] font-mono truncate">
+            <p className="text-[11px] text-[#6B7280] font-mono truncate">
               {user
                 ? `ID: ${profile?.id ?? user.id}`
                 : supabaseConfigured
-                  ? 'Sign in or create an account to persist data'
+                  ? 'Sign in to sync tabs, history, and sessions'
                   : 'Supabase environment variables not configured'}
             </p>
           </div>
-          {user ? (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="h-10 px-4 rounded-xl bg-[#171A21] hover:bg-[#1E222B] border border-white/[0.08] text-xs font-medium text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-            >
-              {signingOut ? 'Signing out...' : 'Sign out'}
-            </button>
-          ) : (
-            <Link
-              href="/auth"
-              className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Sign in
-            </Link>
-          )}
         </div>
+
+        {user ? (
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="h-10 px-4 rounded-xl bg-[#171A21] hover:bg-[#1E222B] border border-white/[0.08] text-xs font-medium text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            {signingOut ? 'Signing out...' : 'Sign out'}
+          </button>
+        ) : (
+          <Link
+            href="/auth"
+            className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Sign in
+          </Link>
+        )}
       </section>
 
       {/* AI Configuration */}
